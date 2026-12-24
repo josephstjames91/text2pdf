@@ -1,19 +1,28 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BrandToggles } from '../components/BrandToggles'
 import { PdfPreview } from '../components/PdfPreview'
-import { safeFilename, sharePdf } from '../lib/share'
-import { generateTextPdf } from '../pdf/generate'
-import type { BrandKit, BrandOptions, FontFamily, PageSizeName, TextPdfOptions } from '../pdf/types'
+import { SourceImportPanel } from '../components/SourceImportPanel'
+import { SourceSheet } from '../components/SourceSheet'
+import type { ImportedContent } from '../lib/importContent'
+import { downloadPdf, printPdf, safeFilename, sharePdf } from '../lib/share'
+import type { SourceId } from '../lib/sources'
+import { generateConversationPdf, generateScreenshotPdf, generateTextPdf } from '../pdf/generate'
+import type { ChatMessage } from '../pdf/messages'
+import type { BrandKit, BrandOptions, FontFamily, PageSizeName, ScreenshotItem, TextPdfOptions } from '../pdf/types'
 import { bytesToBase64, newId, saveDocument } from '../storage/library'
 
-export interface TextDraft extends TextPdfOptions {}
+export interface TextDraft extends TextPdfOptions {
+  shots?: ScreenshotItem[]
+  messages?: ChatMessage[]
+  importKind?: 'text' | 'conversation' | 'screenshots'
+}
 
 const DEFAULT_DRAFT: TextDraft = {
   title: 'Untitled document',
   subtitle: '',
   body: '',
   fontFamily: 'Helvetica',
-  fontSize: 12,
+  fontSize: 13,
   margin: 54,
   pageSize: 'letter',
   pageNumbers: true,
@@ -31,6 +40,10 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
   const [bytes, setBytes] = useState<Uint8Array | null>(null)
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [importSource, setImportSource] = useState<SourceId | null>(null)
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const skipEmptySheet = useRef(false)
 
   useEffect(() => {
     if (initial) setDraft(initial)
@@ -41,11 +54,66 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
     [draft, brand, brandOptions],
   )
 
+  const pickSource = (source: SourceId) => {
+    setSheetOpen(false)
+    if (source === 'type') {
+      skipEmptySheet.current = true
+      window.setTimeout(() => bodyRef.current?.focus(), 40)
+      return
+    }
+    setImportSource(source)
+  }
+
+  const applyImport = (content: ImportedContent) => {
+    setDraft((current) => ({
+      ...current,
+      title: content.title || current.title,
+      body: [current.body.trim(), content.body].filter(Boolean).join('\n\n'),
+      messages: content.messages.length ? content.messages : current.messages,
+      shots: content.shots.length ? [...(current.shots ?? []), ...content.shots] : current.shots,
+      importKind: content.shots.length ? 'screenshots' : content.messages.length ? 'conversation' : 'text',
+    }))
+    setImportSource(null)
+    setStatus('Imported into document')
+  }
+
+  const moveShot = (index: number, direction: -1 | 1) => {
+    const shots = [...(draft.shots ?? [])]
+    const target = index + direction
+    if (target < 0 || target >= shots.length) return
+    const [removed] = shots.splice(index, 1)
+    shots.splice(target, 0, removed)
+    setDraft({ ...draft, shots })
+  }
+
   const generate = async () => {
     setBusy(true)
     setStatus('')
     try {
-      const pdf = await generateTextPdf(payload)
+      let pdf: Uint8Array
+      if (draft.importKind === 'screenshots' && draft.shots?.length) {
+        pdf = await generateScreenshotPdf({
+          title: draft.title,
+          pageSize: draft.pageSize,
+          pageNumbers: draft.pageNumbers,
+          shots: draft.shots,
+          brand,
+          brandOptions,
+        })
+      } else if (draft.importKind === 'conversation' && draft.messages?.length) {
+        pdf = await generateConversationPdf({
+          title: draft.title,
+          sourceLabel: draft.subtitle || 'Text Messages',
+          layout: 'transcript',
+          pageSize: draft.pageSize,
+          pageNumbers: draft.pageNumbers,
+          messages: draft.messages,
+          brand,
+          brandOptions,
+        })
+      } else {
+        pdf = await generateTextPdf(payload)
+      }
       setBytes(pdf)
       setStatus('PDF ready')
       return pdf
@@ -61,6 +129,18 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
     const pdf = bytes ?? (await generate())
     if (!pdf) return
     await sharePdf(pdf, safeFilename(draft.title))
+  }
+
+  const saveToFiles = async () => {
+    const pdf = bytes ?? (await generate())
+    if (!pdf) return
+    downloadPdf(pdf, safeFilename(draft.title))
+  }
+
+  const print = async () => {
+    const pdf = bytes ?? (await generate())
+    if (!pdf) return
+    printPdf(pdf)
   }
 
   const save = async () => {
@@ -82,7 +162,7 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
       <header className="panel-head">
         <p className="eyebrow">Create</p>
         <h1>Text to PDF</h1>
-        <p>Type or paste, preview instantly, then export a branded PDF on this device.</p>
+        <p>Name the document, then paste a text thread, add screenshots, import an export, or type directly.</p>
       </header>
 
       <label className="field">
@@ -93,15 +173,69 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
         Subtitle
         <input value={draft.subtitle ?? ''} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} />
       </label>
-      <label className="field">
-        Body
+
+      <div className="field">
+        <div className="body-head">
+          <span>Body</span>
+          <button type="button" className="btn ghost compact" onClick={() => setSheetOpen(true)}>
+            Import Text Messages
+          </button>
+        </div>
         <textarea
+          ref={bodyRef}
           rows={10}
           value={draft.body}
-          placeholder="Paste or type your document…"
-          onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+          placeholder="Tap to import text messages or type directly…"
+          onFocus={() => {
+            if (skipEmptySheet.current) {
+              skipEmptySheet.current = false
+              return
+            }
+            if (!draft.body.trim()) setSheetOpen(true)
+          }}
+          onChange={(e) =>
+            setDraft({
+              ...draft,
+              body: e.target.value,
+              importKind: draft.importKind === 'screenshots' ? 'screenshots' : 'text',
+            })
+          }
         />
-      </label>
+      </div>
+
+      {draft.shots?.length ? (
+        <div className="stack">
+          {draft.shots.map((shot, index) => (
+            <article key={shot.id} className="card">
+              <div className="card-top">
+                <strong>{shot.name}</strong>
+                <span>{index + 1}</span>
+              </div>
+              <img src={shot.dataUrl} alt={shot.name} />
+              <div className="row-actions">
+                <button type="button" className="btn ghost" onClick={() => moveShot(index, -1)}>
+                  Up
+                </button>
+                <button type="button" className="btn ghost" onClick={() => moveShot(index, 1)}>
+                  Down
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      shots: draft.shots?.filter((item) => item.id !== shot.id),
+                    })
+                  }
+                >
+                  Remove
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : null}
 
       <div className="grid-2">
         <label className="field">
@@ -122,7 +256,7 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
             min={9}
             max={28}
             value={draft.fontSize}
-            onChange={(e) => setDraft({ ...draft, fontSize: Number(e.target.value) || 12 })}
+            onChange={(e) => setDraft({ ...draft, fontSize: Number(e.target.value) || 13 })}
           />
         </label>
         <label className="field">
@@ -163,7 +297,13 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
           Preview PDF
         </button>
         <button type="button" className="btn gold" onClick={() => void exportPdf()} disabled={busy}>
-          Export / Share
+          Share
+        </button>
+        <button type="button" className="btn ghost" onClick={() => void saveToFiles()} disabled={busy}>
+          Save to Files
+        </button>
+        <button type="button" className="btn ghost" onClick={() => void print()} disabled={busy}>
+          Print
         </button>
         <button type="button" className="btn ghost" onClick={() => void save()} disabled={busy}>
           Save
@@ -171,6 +311,15 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
       </div>
       {status ? <p className="status">{status}</p> : null}
       <PdfPreview bytes={bytes} />
+
+      <SourceSheet open={sheetOpen} onClose={() => setSheetOpen(false)} onPick={pickSource} />
+      {importSource ? (
+        <SourceImportPanel
+          source={importSource}
+          onCancel={() => setImportSource(null)}
+          onImported={applyImport}
+        />
+      ) : null}
     </section>
   )
 }

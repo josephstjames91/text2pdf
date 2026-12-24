@@ -15,10 +15,13 @@ import {
   savePdf,
 } from './layout'
 import type {
+  ConversationPdfOptions,
+  ImportedPdfOptions,
   ImportPdfOptions,
   InvoicePdfOptions,
   LetterPdfOptions,
   MemoPdfOptions,
+  ScreenshotPdfOptions,
   TextPdfOptions,
 } from './types'
 
@@ -278,5 +281,206 @@ export async function generateInvoicePdf(options: InvoicePdfOptions): Promise<Ui
     drawWrappedText(ctx, options.paymentNotes, { size: 11 })
   }
 
+  return savePdf(pdfDoc)
+}
+
+const BUBBLE_ME = rgb(0.86, 0.91, 1)
+const BUBBLE_THEM = rgb(0.94, 0.95, 0.97)
+const SENDER_COLORS = [rgb(0.18, 0.38, 0.78), rgb(0.55, 0.32, 0.08), rgb(0.12, 0.45, 0.38)]
+
+function wrapBubbleLines(text: string, fontWidth: (value: string) => number, maxWidth: number): string[] {
+  const lines: string[] = []
+  for (const paragraph of text.split('\n')) {
+    if (!paragraph) {
+      lines.push('')
+      continue
+    }
+    const words = paragraph.split(/\s+/)
+    let current = ''
+    for (const word of words) {
+      const next = current ? `${current} ${word}` : word
+      if (fontWidth(next) <= maxWidth) {
+        current = next
+      } else {
+        if (current) lines.push(current)
+        current = word
+      }
+    }
+    if (current) lines.push(current)
+  }
+  return lines.length ? lines : ['']
+}
+
+export async function generateConversationPdf(options: ConversationPdfOptions): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create()
+  pdfDoc.setTitle(options.title || 'Conversation')
+  pdfDoc.setCreator('Text2PDF')
+  const fonts = await embedFonts(pdfDoc, 'Helvetica')
+  const ctx = await createDrawContext({
+    pdfDoc,
+    fonts,
+    pageSize: options.pageSize,
+    margin: 48,
+    brand: options.brand,
+    brandOptions: options.brandOptions,
+  })
+
+  drawHeading(ctx, options.title || 'Text Messages', 20)
+  if (options.sourceLabel) {
+    drawMuted(ctx, options.sourceLabel, 12)
+  }
+  drawRule(ctx)
+
+  const senders = [...new Set(options.messages.map((message) => message.sender))]
+  const maxBubble = (ctx.width - ctx.margin * 2) * 0.82
+
+  for (const message of options.messages) {
+    const senderIndex = Math.max(0, senders.indexOf(message.sender))
+    const mine = senderIndex === 0
+    const color = SENDER_COLORS[senderIndex % SENDER_COLORS.length]
+
+    if (options.layout === 'transcript') {
+      ensureSpace(ctx, 56)
+      drawWrappedText(ctx, `${message.sender}${message.timestamp ? `  ·  ${message.timestamp}` : ''}`, {
+        size: 11,
+        font: fonts.bold,
+        color,
+      })
+      drawWrappedText(ctx, message.body || ' ', { size: 13, lineGap: 6 })
+      ctx.y -= 16
+      continue
+    }
+
+    const header = `${message.sender}${message.timestamp ? `  ·  ${message.timestamp}` : ''}`
+    const lines = wrapBubbleLines(
+      message.body || ' ',
+      (value) => fonts.regular.widthOfTextAtSize(value, 12),
+      maxBubble - 18,
+    )
+    const bubbleHeight = lines.length * 17 + 16
+    ensureSpace(ctx, bubbleHeight + 32)
+
+    const headerWidth = fonts.bold.widthOfTextAtSize(header, 10)
+    ctx.page.drawText(header, {
+      x: mine ? ctx.margin : Math.max(ctx.margin, ctx.width - ctx.margin - headerWidth),
+      y: ctx.y - 11,
+      size: 10,
+      font: fonts.bold,
+      color,
+    })
+    ctx.y -= 18
+
+    const bubbleX = mine ? ctx.margin : ctx.width - ctx.margin - maxBubble
+    ctx.page.drawRectangle({
+      x: bubbleX,
+      y: ctx.y - bubbleHeight,
+      width: maxBubble,
+      height: bubbleHeight,
+      color: mine ? BUBBLE_ME : BUBBLE_THEM,
+    })
+    let textY = ctx.y - 16
+    for (const line of lines) {
+      if (line) {
+        ctx.page.drawText(line, {
+          x: bubbleX + 8,
+          y: textY,
+          size: 12,
+          font: fonts.regular,
+          color: NAVY,
+        })
+      }
+      textY -= 17
+    }
+    ctx.y -= bubbleHeight + 16
+  }
+
+  drawPageNumbers(pdfDoc, fonts, options.pageNumbers)
+  return savePdf(pdfDoc)
+}
+
+export async function generateScreenshotPdf(options: ScreenshotPdfOptions): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create()
+  pdfDoc.setTitle(options.title || 'Screenshots')
+  pdfDoc.setCreator('Text2PDF')
+  const fonts = await embedFonts(pdfDoc, 'Helvetica')
+
+  const shots = options.shots.length
+    ? options.shots
+    : [{ id: 'empty', name: 'empty', dataUrl: '', caption: 'No screenshots were added.' }]
+
+  for (const [index, shot] of shots.entries()) {
+    const ctx = await createDrawContext({
+      pdfDoc,
+      fonts,
+      pageSize: options.pageSize,
+      margin: 42,
+      brand: options.brand,
+      brandOptions: options.brandOptions,
+    })
+    if (index === 0) {
+      drawHeading(ctx, options.title || 'Text Message Screenshots', 20)
+      drawRule(ctx)
+    } else {
+      drawMuted(ctx, options.title || 'Text Message Screenshots', 11)
+      ctx.y -= 10
+    }
+
+    if (!shot.dataUrl) {
+      drawMuted(ctx, shot.caption || 'No screenshots were added.', 12)
+      continue
+    }
+
+    const image = await embedDataUrlImage(pdfDoc, shot.dataUrl)
+    const caption = [shot.caption, shot.timestamp].filter(Boolean).join('  ·  ') || shot.name
+    const captionSpace = 28
+    const maxW = ctx.width - ctx.margin * 2
+    const maxH = Math.max(120, ctx.y - ctx.contentBottom - captionSpace)
+    const scale = Math.min(maxW / image.width, maxH / image.height)
+    const w = image.width * scale
+    const h = image.height * scale
+    const x = ctx.margin + (maxW - w) / 2
+    ctx.page.drawImage(image, {
+      x,
+      y: ctx.y - h,
+      width: w,
+      height: h,
+    })
+    ctx.y -= h + 16
+    drawMuted(ctx, caption, 11)
+  }
+
+  drawPageNumbers(pdfDoc, fonts, options.pageNumbers)
+  return savePdf(pdfDoc)
+}
+
+export async function generateImportedPdfDocument(options: ImportedPdfOptions): Promise<Uint8Array> {
+  const source = await PDFDocument.load(options.pdfBytes)
+  const pdfDoc = await PDFDocument.create()
+  pdfDoc.setTitle(options.title || 'Imported PDF')
+  pdfDoc.setCreator('Text2PDF')
+  const fonts = await embedFonts(pdfDoc, 'Helvetica')
+  const cover = await createDrawContext({
+    pdfDoc,
+    fonts,
+    pageSize: options.pageSize,
+    margin: 54,
+    brand: options.brand,
+    brandOptions: options.brandOptions,
+  })
+  drawHeading(cover, options.title || 'Imported document', 20)
+  drawMuted(cover, options.sourceLabel, 12)
+  drawRule(cover)
+  drawWrappedText(
+    cover,
+    `${source.getPageCount()} page${source.getPageCount() === 1 ? '' : 's'} imported on this device.`,
+    { size: 12 },
+  )
+
+  const copied = await pdfDoc.copyPages(source, source.getPageIndices())
+  for (const page of copied) {
+    pdfDoc.addPage(page)
+  }
+
+  drawPageNumbers(pdfDoc, fonts, options.pageNumbers)
   return savePdf(pdfDoc)
 }

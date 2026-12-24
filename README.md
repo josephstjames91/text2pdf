@@ -4,10 +4,11 @@ Text2PDF is a standalone, mobile-first iOS app that turns text, photos, files, a
 
 ## Features
 
-- **Create:** type or paste text, set title, subtitle, font, size, margins, page size, and page numbers, then preview and export a PDF.
+- **Create:** name the document, then paste a text-message thread, upload screenshots, import a `.txt`/`.csv`/`.html` export, or type directly.
 - **Import:** combine PNG/JPG photos with `.txt` and `.md` files, reorder or remove items, add captions or page breaks, and export one multi-page PDF.
 - **Templates:** business letter, notes/memo, and invoice with live subtotal, tax, and total.
 - **Brand:** save a reusable header, logo, and drawn signature on the device.
+- **Messages:** turn iMessage/SMS threads, screenshots, and export files into clean multi-page PDFs.
 - **Library:** keep drafts locally, then reopen, duplicate, delete, or re-export them offline.
 
 PDF generation uses `pdf-lib` in the app. Sharing uses the Web Share API when the iOS WebView supports files, with a download/preview fallback.
@@ -30,7 +31,7 @@ npm run build
 npx cap sync ios
 ```
 
-The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds an unsigned `Text2PDF.ipa` on `macos-latest`.
+The GitHub Actions workflow `.github/workflows/ios-ipa.yml` builds an unsigned `Text2PDF.ipa` on `macos-15-intel`.
 
 ## Install with Sideloadly
 

@@ -16,6 +16,27 @@ export function downloadPdf(bytes: Uint8Array, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1500)
 }
 
+export function printPdf(bytes: Uint8Array): void {
+  const url = URL.createObjectURL(pdfBlob(bytes))
+  const frame = document.createElement('iframe')
+  frame.style.position = 'fixed'
+  frame.style.right = '0'
+  frame.style.bottom = '0'
+  frame.style.width = '0'
+  frame.style.height = '0'
+  frame.style.border = '0'
+  frame.src = url
+  document.body.appendChild(frame)
+  frame.onload = () => {
+    frame.contentWindow?.focus()
+    frame.contentWindow?.print()
+    window.setTimeout(() => {
+      frame.remove()
+      URL.revokeObjectURL(url)
+    }, 1500)
+  }
+}
+
 export async function sharePdf(bytes: Uint8Array, filename: string): Promise<'shared' | 'downloaded'> {
   const file = new File([pdfBlob(bytes)], filename, { type: 'application/pdf' })
   const canShareFiles =

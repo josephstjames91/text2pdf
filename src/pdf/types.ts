@@ -101,6 +101,50 @@ export interface MemoPdfOptions {
   brandOptions?: BrandOptions
 }
 
+export interface ChatMessage {
+  sender: string
+  timestamp: string
+  body: string
+}
+
+export interface ConversationPdfOptions {
+  title: string
+  sourceLabel: string
+  layout: 'chat' | 'transcript'
+  pageSize: PageSizeName
+  pageNumbers: boolean
+  messages: ChatMessage[]
+  brand?: BrandKit
+  brandOptions?: BrandOptions
+}
+
+export interface ScreenshotItem {
+  id: string
+  name: string
+  dataUrl: string
+  caption?: string
+  timestamp?: string
+}
+
+export interface ScreenshotPdfOptions {
+  title: string
+  pageSize: PageSizeName
+  pageNumbers: boolean
+  shots: ScreenshotItem[]
+  brand?: BrandKit
+  brandOptions?: BrandOptions
+}
+
+export interface ImportedPdfOptions {
+  title: string
+  sourceLabel: string
+  pdfBytes: Uint8Array
+  pageSize: PageSizeName
+  pageNumbers: boolean
+  brand?: BrandKit
+  brandOptions?: BrandOptions
+}
+
 export const PAGE_SIZES: Record<PageSizeName, { width: number; height: number }> = {
   letter: { width: 612, height: 792 },
   a4: { width: 595.28, height: 841.89 },

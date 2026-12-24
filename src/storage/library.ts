@@ -1,4 +1,4 @@
-export type DocKind = 'text' | 'import' | 'letter' | 'memo' | 'invoice'
+export type DocKind = 'text' | 'import' | 'letter' | 'memo' | 'invoice' | 'messages'
 
 export interface LibraryDoc {
   id: string
