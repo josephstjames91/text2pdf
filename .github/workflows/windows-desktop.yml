@@ -26,7 +26,7 @@ jobs:
         run: pytest desktop/tests -q
 
       - name: Build Text2PDF-Desktop.exe
-        run: pyinstaller --onefile --windowed --name Text2PDF-Desktop --paths desktop --collect-all customtkinter --hidden-import iphone_backup --hidden-import pdf_export --hidden-import typedstream --hidden-import reportlab --hidden-import PIL --noconfirm desktop/app.py
+        run: pyinstaller --onefile --windowed --name Text2PDF-Desktop --icon=desktop/assets/text2pdf.ico --add-data "desktop/assets;assets" --paths desktop --collect-all customtkinter --hidden-import iphone_backup --hidden-import pdf_export --hidden-import typedstream --hidden-import reportlab --hidden-import PIL --hidden-import PIL.ImageTk --noconfirm desktop/app.py
 
       - name: Upload Text2PDF-Desktop.exe
         uses: actions/upload-artifact@v4

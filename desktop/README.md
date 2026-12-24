@@ -31,7 +31,7 @@ GitHub Actions workflow `.github/workflows/windows-desktop.yml` builds `Text2PDF
 Local one-file build:
 
 ```bat
-pyinstaller --onefile --windowed --name Text2PDF-Desktop --paths desktop desktop/app.py
+pyinstaller --onefile --windowed --name Text2PDF-Desktop --icon=desktop/assets/text2pdf.ico --add-data "desktop/assets;assets" --paths desktop desktop/app.py
 ```
 
 ## Backup locations

@@ -559,3 +559,21 @@ def test_pdf_transcript_style_export(tmp_path: Path):
         style="transcript",
     )
     assert output.read_bytes().startswith(b"%PDF-")
+
+
+def test_official_logo_and_windows_icon_assets():
+    from PIL import Image
+
+    assets = Path(__file__).resolve().parents[1] / "assets"
+    logo = assets / "text2pdf-logo.png"
+    ico = assets / "text2pdf.ico"
+    assert logo.is_file()
+    assert ico.is_file()
+
+    png = Image.open(logo)
+    assert png.size[0] >= 256 and png.size[1] >= 256
+
+    icon = Image.open(ico)
+    sizes = set(icon.ico.sizes())
+    for size in ((16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)):
+        assert size in sizes

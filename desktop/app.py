@@ -21,6 +21,7 @@ if str(DESKTOP_DIR) not in sys.path:
     sys.path.insert(0, str(DESKTOP_DIR))
 
 import customtkinter as ctk
+from PIL import Image, ImageTk
 
 from iphone_backup import (
     ENCRYPTION_HELP,
@@ -55,6 +56,32 @@ GUIDE = (
 )
 
 
+def asset_path(filename: str) -> Path:
+    """Resolve bundled assets for both source runs and frozen PyInstaller builds."""
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.extend(
+            [
+                Path(meipass) / "assets" / filename,
+                Path(meipass) / filename,
+            ]
+        )
+    desktop_dir = Path(__file__).resolve().parent
+    candidates.extend(
+        [
+            desktop_dir / "assets" / filename,
+            desktop_dir / filename,
+            Path.cwd() / "desktop" / "assets" / filename,
+            Path.cwd() / "assets" / filename,
+        ]
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[0]
+
+
 class Text2PDFDesktop(ctk.CTk):
     def __init__(self) -> None:
         super().__init__()
@@ -74,24 +101,57 @@ class Text2PDFDesktop(ctk.CTk):
         self.demo_mode = False
         self.last_pdf: Path | None = None
         self.style_mode = ctk.StringVar(value="bubbles")
+        self._logo_image = None
+        self._window_icon = None
 
+        self._apply_window_icon()
         self._build_ui()
         self.after(150, self.refresh_backups)
+
+    def _apply_window_icon(self) -> None:
+        ico = asset_path("text2pdf.ico")
+        png = asset_path("text2pdf-logo.png")
+        if sys.platform == "win32" and ico.is_file():
+            try:
+                self.iconbitmap(default=str(ico))
+            except Exception:
+                try:
+                    self.iconbitmap(str(ico))
+                except Exception:
+                    pass
+        if png.is_file():
+            try:
+                icon = Image.open(png).convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
+                self._window_icon = ImageTk.PhotoImage(icon)
+                self.iconphoto(True, self._window_icon)
+            except Exception:
+                pass
 
     def _build_ui(self) -> None:
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
-        top = ctk.CTkFrame(self, fg_color=NAVY, corner_radius=0, height=72)
+        top = ctk.CTkFrame(self, fg_color=NAVY, corner_radius=0, height=108)
         top.grid(row=0, column=0, sticky="ew")
-        top.grid_columnconfigure(1, weight=1)
+        top.grid_columnconfigure(2, weight=1)
 
+        brand = ctk.CTkFrame(top, fg_color="transparent")
+        brand.grid(row=0, column=0, padx=(16, 12), pady=8, sticky="w")
+        logo_file = asset_path("text2pdf-logo.png")
+        if logo_file.is_file():
+            logo_pil = Image.open(logo_file).convert("RGBA")
+            self._logo_image = ctk.CTkImage(
+                light_image=logo_pil,
+                dark_image=logo_pil,
+                size=(92, 92),
+            )
+            ctk.CTkLabel(brand, text="", image=self._logo_image).pack(side="left")
         ctk.CTkLabel(
-            top,
-            text="Text2PDF Desktop",
+            brand,
+            text="Desktop",
             font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold"),
             text_color=INK,
-        ).grid(row=0, column=0, padx=(20, 16), pady=18, sticky="w")
+        ).pack(side="left", padx=(10, 0))
 
         self.backup_menu = ctk.CTkOptionMenu(
             top,
@@ -102,10 +162,10 @@ class Text2PDFDesktop(ctk.CTk):
             button_hover_color="#1E3F6E",
             width=420,
         )
-        self.backup_menu.grid(row=0, column=1, padx=8, pady=18, sticky="ew")
+        self.backup_menu.grid(row=0, column=2, padx=8, pady=18, sticky="ew")
 
         btns = ctk.CTkFrame(top, fg_color="transparent")
-        btns.grid(row=0, column=2, padx=16, pady=14, sticky="e")
+        btns.grid(row=0, column=3, padx=16, pady=14, sticky="e")
         for text, command in (
             ("Refresh", self.refresh_backups),
             ("Browse Folder", self.browse_folder),
