@@ -7,10 +7,23 @@
     var(--bg);
 }
 
+.app-brand {
+  display: flex;
+  justify-content: center;
+  padding: calc(10px + var(--safe-top)) 16px 0;
+}
+
+.app-brand img {
+  width: 92px;
+  height: 92px;
+  border-radius: 22px;
+  object-fit: cover;
+}
+
 .app-main {
   flex: 1;
   overflow: auto;
-  padding: calc(18px + var(--safe-top)) 16px calc(96px + var(--safe-bottom));
+  padding: 12px 16px calc(96px + var(--safe-bottom));
 }
 
 .tab-panel[hidden] {

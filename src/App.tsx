@@ -57,6 +57,9 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <header className="app-brand">
+        <img src="/text2pdf-logo.png" alt="Text2PDF" />
+      </header>
       <main className="app-main">
         <div className="tab-panel" hidden={tab !== 'create'}>
           <CreateTab
