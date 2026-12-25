@@ -22,6 +22,7 @@ import type {
   LetterPdfOptions,
   MemoPdfOptions,
   ScreenshotPdfOptions,
+  StitchedPdfOptions,
   TextPdfOptions,
 } from './types'
 
@@ -479,6 +480,81 @@ export async function generateImportedPdfDocument(options: ImportedPdfOptions): 
   const copied = await pdfDoc.copyPages(source, source.getPageIndices())
   for (const page of copied) {
     pdfDoc.addPage(page)
+  }
+
+  drawPageNumbers(pdfDoc, fonts, options.pageNumbers)
+  return savePdf(pdfDoc)
+}
+
+export async function generateStitchedPdf(options: StitchedPdfOptions): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create()
+  pdfDoc.setTitle(options.title || 'Text Messages')
+  pdfDoc.setCreator('Text2PDF')
+  const fonts = await embedFonts(pdfDoc, 'Helvetica')
+  const pages = options.pages.length ? options.pages : []
+
+  for (const [index, dataUrl] of pages.entries()) {
+    const ctx = await createDrawContext({
+      pdfDoc,
+      fonts,
+      pageSize: options.pageSize,
+      margin: 42,
+      brand: options.brand,
+      brandOptions: options.brandOptions,
+    })
+
+    if (index === 0) {
+      if (options.logoDataUrl) {
+        try {
+          const logo = await embedDataUrlImage(pdfDoc, options.logoDataUrl)
+          const maxW = 78
+          const scale = Math.min(maxW / logo.width, 78 / logo.height)
+          const w = logo.width * scale
+          const h = logo.height * scale
+          ctx.page.drawImage(logo, {
+            x: ctx.margin,
+            y: ctx.y - h,
+            width: w,
+            height: h,
+          })
+          ctx.y -= h + 10
+        } catch {
+          // Keep going if the logo cannot be embedded.
+        }
+      }
+      drawHeading(ctx, options.title || 'Text Messages', 20)
+      if (options.subtitle) drawMuted(ctx, options.subtitle, 12)
+      drawRule(ctx)
+    } else {
+      drawMuted(ctx, options.title || 'Text Messages', 11)
+      ctx.y -= 8
+    }
+
+    const image = await embedDataUrlImage(pdfDoc, dataUrl)
+    const maxW = ctx.width - ctx.margin * 2
+    const maxH = Math.max(160, ctx.y - ctx.contentBottom - 8)
+    const scale = Math.min(maxW / image.width, maxH / image.height)
+    const w = image.width * scale
+    const h = image.height * scale
+    ctx.page.drawImage(image, {
+      x: ctx.margin + (maxW - w) / 2,
+      y: ctx.y - h,
+      width: w,
+      height: h,
+    })
+  }
+
+  if (!pages.length) {
+    const ctx = await createDrawContext({
+      pdfDoc,
+      fonts,
+      pageSize: options.pageSize,
+      margin: 42,
+      brand: options.brand,
+      brandOptions: options.brandOptions,
+    })
+    drawHeading(ctx, options.title || 'Text Messages', 20)
+    drawMuted(ctx, 'No stitched pages were created.', 12)
   }
 
   drawPageNumbers(pdfDoc, fonts, options.pageNumbers)

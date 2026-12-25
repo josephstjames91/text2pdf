@@ -20,7 +20,7 @@ export function SourceSheet({ open, onClose, onPick }: SourceSheetProps) {
             Cancel
           </button>
         </div>
-        <p className="tip">iOS does not allow direct Messages access. Paste a thread, add screenshots, or import an export file.</p>
+        <p className="tip">iOS does not allow direct Messages access. Paste a thread, add screenshots, import a recording, or import an export file.</p>
         <div className="sheet-list">
           {SOURCE_OPTIONS.map((source) => (
             <button
@@ -34,7 +34,17 @@ export function SourceSheet({ open, onClose, onPick }: SourceSheetProps) {
               </span>
               <span>
                 <strong>{source.label}</strong>
-                <em>{source.id === 'export' ? '.txt, .csv, or .html' : source.id === 'screenshots' ? 'Multi-select and reorder' : source.id === 'paste' ? 'Auto-parse sender and time' : 'Free-form text'}</em>
+                <em>
+                  {source.id === 'recording'
+                    ? 'Record your screen while scrolling a text thread, then pick the video here to stitch it into a clean multi-page PDF'
+                    : source.id === 'export'
+                      ? '.txt, .csv, or .html'
+                      : source.id === 'screenshots'
+                        ? 'Multi-select and reorder'
+                        : source.id === 'paste'
+                          ? 'Auto-parse sender and time'
+                          : 'Free-form text'}
+                </em>
               </span>
             </button>
           ))}

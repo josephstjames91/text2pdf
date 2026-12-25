@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BrandToggles } from '../components/BrandToggles'
 import { PdfPreview } from '../components/PdfPreview'
+import { RecordingImportPanel } from '../components/RecordingImportPanel'
 import { SourceImportPanel } from '../components/SourceImportPanel'
 import { SourceSheet } from '../components/SourceSheet'
 import { fileToResizedDataUrl, isImageFile } from '../lib/files'
@@ -8,7 +9,7 @@ import { parseSourceText } from '../lib/importContent'
 import { downloadPdf, printPdf, safeFilename, sharePdf } from '../lib/share'
 import type { SourceId } from '../lib/sources'
 import { extractDocumentText, parseConversation, type ChatMessage } from '../pdf/messages'
-import { generateConversationPdf, generateScreenshotPdf } from '../pdf/generate'
+import { generateConversationPdf, generateScreenshotPdf, generateStitchedPdf } from '../pdf/generate'
 import type { BrandKit, BrandOptions, PageSizeName, ScreenshotItem } from '../pdf/types'
 import { bytesToBase64, newId, saveDocument } from '../storage/library'
 
@@ -19,6 +20,8 @@ export interface MessagesDraft {
   pageSize: PageSizeName
   messages: ChatMessage[]
   shots: ScreenshotItem[]
+  stitchedPages?: string[]
+  stitchedPreview?: string
 }
 
 const DEFAULT_DRAFT: MessagesDraft = {
@@ -44,6 +47,7 @@ export function MessagesTab({ brand, brandOptions, onBrandOptions, initial }: Me
   const [busy, setBusy] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [importSource, setImportSource] = useState<SourceId | null>(null)
+  const [recordingOpen, setRecordingOpen] = useState(false)
 
   useEffect(() => {
     if (initial) setDraft(initial)
@@ -103,7 +107,17 @@ export function MessagesTab({ brand, brandOptions, onBrandOptions, initial }: Me
     setStatus('')
     try {
       const pdf =
-        draft.shots.length && !parsedPreview.length
+        draft.stitchedPages?.length
+          ? await generateStitchedPdf({
+              title: draft.title,
+              subtitle: draft.subtitle,
+              pageSize: draft.pageSize,
+              pageNumbers: true,
+              pages: draft.stitchedPages,
+              brand,
+              brandOptions,
+            })
+          : draft.shots.length && !parsedPreview.length
           ? await generateScreenshotPdf({
               title: draft.title,
               pageSize: draft.pageSize,
@@ -301,6 +315,10 @@ export function MessagesTab({ brand, brandOptions, onBrandOptions, initial }: Me
         onPick={(source) => {
           setSheetOpen(false)
           if (source === 'type') return
+          if (source === 'recording') {
+            setRecordingOpen(true)
+            return
+          }
           setImportSource(source)
         }}
       />
@@ -318,6 +336,20 @@ export function MessagesTab({ brand, brandOptions, onBrandOptions, initial }: Me
             }))
             setImportSource(null)
             setStatus(content.messages.length ? 'Thread imported' : 'Imported')
+          }}
+        />
+      ) : null}
+      {recordingOpen ? (
+        <RecordingImportPanel
+          onCancel={() => setRecordingOpen(false)}
+          onImported={(result) => {
+            setDraft((current) => ({
+              ...current,
+              stitchedPages: result.pages,
+              stitchedPreview: result.preview,
+            }))
+            setRecordingOpen(false)
+            setStatus('Screen recording stitched')
           }}
         />
       ) : null}

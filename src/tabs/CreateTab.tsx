@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BrandToggles } from '../components/BrandToggles'
 import { PdfPreview } from '../components/PdfPreview'
+import { RecordingImportPanel } from '../components/RecordingImportPanel'
 import { SourceImportPanel } from '../components/SourceImportPanel'
 import { SourceSheet } from '../components/SourceSheet'
 import type { ImportedContent } from '../lib/importContent'
 import { downloadPdf, printPdf, safeFilename, sharePdf } from '../lib/share'
 import type { SourceId } from '../lib/sources'
-import { generateConversationPdf, generateScreenshotPdf, generateTextPdf } from '../pdf/generate'
+import type { StitchedRecording } from '../lib/videoStitch'
+import { generateConversationPdf, generateScreenshotPdf, generateStitchedPdf, generateTextPdf } from '../pdf/generate'
 import type { ChatMessage } from '../pdf/messages'
 import type { BrandKit, BrandOptions, FontFamily, PageSizeName, ScreenshotItem, TextPdfOptions } from '../pdf/types'
 import { bytesToBase64, newId, saveDocument } from '../storage/library'
@@ -14,7 +16,9 @@ import { bytesToBase64, newId, saveDocument } from '../storage/library'
 export interface TextDraft extends TextPdfOptions {
   shots?: ScreenshotItem[]
   messages?: ChatMessage[]
-  importKind?: 'text' | 'conversation' | 'screenshots'
+  importKind?: 'text' | 'conversation' | 'screenshots' | 'recording'
+  stitchedPages?: string[]
+  stitchedPreview?: string
 }
 
 const DEFAULT_DRAFT: TextDraft = {
@@ -42,6 +46,7 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
   const [busy, setBusy] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [importSource, setImportSource] = useState<SourceId | null>(null)
+  const [recordingOpen, setRecordingOpen] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   const skipEmptySheet = useRef(false)
 
@@ -61,7 +66,23 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
       window.setTimeout(() => bodyRef.current?.focus(), 40)
       return
     }
+    if (source === 'recording') {
+      setRecordingOpen(true)
+      return
+    }
     setImportSource(source)
+  }
+
+  const applyRecording = (result: StitchedRecording) => {
+    setDraft((current) => ({
+      ...current,
+      body: current.body.trim() || `Screen recording stitched into ${result.pages.length} page${result.pages.length === 1 ? '' : 's'}.`,
+      importKind: 'recording',
+      stitchedPages: result.pages,
+      stitchedPreview: result.preview,
+    }))
+    setRecordingOpen(false)
+    setStatus('Screen recording stitched')
   }
 
   const applyImport = (content: ImportedContent) => {
@@ -91,7 +112,31 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
     setStatus('')
     try {
       let pdf: Uint8Array
-      if (draft.importKind === 'screenshots' && draft.shots?.length) {
+      if (draft.importKind === 'recording' && draft.stitchedPages?.length) {
+        let logoDataUrl: string | undefined
+        try {
+          const response = await fetch('/text2pdf-logo.png')
+          const blob = await response.blob()
+          logoDataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(String(reader.result))
+            reader.onerror = () => reject(reader.error)
+            reader.readAsDataURL(blob)
+          })
+        } catch {
+          logoDataUrl = undefined
+        }
+        pdf = await generateStitchedPdf({
+          title: draft.title,
+          subtitle: draft.subtitle,
+          pageSize: draft.pageSize,
+          pageNumbers: draft.pageNumbers,
+          pages: draft.stitchedPages,
+          logoDataUrl,
+          brand,
+          brandOptions,
+        })
+      } else if (draft.importKind === 'screenshots' && draft.shots?.length) {
         pdf = await generateScreenshotPdf({
           title: draft.title,
           pageSize: draft.pageSize,
@@ -202,6 +247,36 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
           }
         />
       </div>
+
+      {draft.importKind === 'recording' && draft.stitchedPreview ? (
+        <article className="card">
+          <div className="card-top">
+            <strong>Stitched screen recording</strong>
+            <span>{draft.stitchedPages?.length ?? 0} pages</span>
+          </div>
+          <img src={draft.stitchedPreview} alt="Stitched recording preview" />
+          <div className="row-actions">
+            <button type="button" className="btn ghost" onClick={() => setRecordingOpen(true)}>
+              Re-import
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  importKind: 'text',
+                  stitchedPages: undefined,
+                  stitchedPreview: undefined,
+                  body: draft.body.startsWith('Screen recording stitched') ? '' : draft.body,
+                })
+              }
+            >
+              Clear
+            </button>
+          </div>
+        </article>
+      ) : null}
 
       {draft.shots?.length ? (
         <div className="stack">
@@ -319,6 +394,9 @@ export function CreateTab({ brand, brandOptions, onBrandOptions, initial }: Crea
           onCancel={() => setImportSource(null)}
           onImported={applyImport}
         />
+      ) : null}
+      {recordingOpen ? (
+        <RecordingImportPanel onCancel={() => setRecordingOpen(false)} onImported={applyRecording} />
       ) : null}
     </section>
   )

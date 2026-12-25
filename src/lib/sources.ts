@@ -1,4 +1,4 @@
-export type SourceId = 'paste' | 'screenshots' | 'export' | 'type'
+export type SourceId = 'recording' | 'paste' | 'screenshots' | 'export' | 'type'
 
 export interface SourceOption {
   id: SourceId
@@ -11,6 +11,15 @@ export interface SourceOption {
 }
 
 export const SOURCE_OPTIONS: SourceOption[] = [
+  {
+    id: 'recording',
+    label: 'Import Screen Recording',
+    hint: 'Import Screen Recording',
+    icon: '🎥',
+    accept: 'video/*',
+    paste: false,
+    photos: false,
+  },
   {
     id: 'paste',
     label: 'Paste Text Message Thread',

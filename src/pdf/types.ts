@@ -135,6 +135,17 @@ export interface ScreenshotPdfOptions {
   brandOptions?: BrandOptions
 }
 
+export interface StitchedPdfOptions {
+  title: string
+  subtitle?: string
+  pageSize: PageSizeName
+  pageNumbers: boolean
+  pages: string[]
+  logoDataUrl?: string
+  brand?: BrandKit
+  brandOptions?: BrandOptions
+}
+
 export interface ImportedPdfOptions {
   title: string
   sourceLabel: string
