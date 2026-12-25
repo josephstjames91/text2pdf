@@ -1,0 +1,59 @@
+name: iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+      - 'cursor/**'
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Sync Capacitor iOS
+        run: npx cap sync ios
+
+      - name: Compile unsigned Release app
+        run: xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -derivedDataPath build
+
+      - name: Package IPA
+        run: |
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -name "App.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "App.app not found"
+            find build -name "*.app" -type d
+            exit 1
+          fi
+          rm -rf Payload Text2PDF.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/App.app
+          zip -r Text2PDF.ipa Payload
+          ls -lh Text2PDF.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Text2PDF.ipa
+          path: Text2PDF.ipa
+          if-no-files-found: error
